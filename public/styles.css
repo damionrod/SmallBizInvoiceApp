@@ -8425,3 +8425,7 @@ html body #view-stock-equipment .csv-download-action:focus-visible{
 }
 
 #view-stock-equipment .se-mobile-record-table .se-searchable[hidden]{display:none!important}
+/* Keep GST breakdowns readable in invoice previews and exported PDFs. */
+.invoice-progress-summary>span,.invoice-progress-summary>small{grid-column:1/-1}
+.invoice-progress-summary b{text-align:right}
+@media(max-width:640px){.invoice-progress-summary span{flex-wrap:wrap}.invoice-progress-summary b{text-align:left}}
