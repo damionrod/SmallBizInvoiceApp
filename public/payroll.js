@@ -524,6 +524,38 @@ function openEmployee(e=null){resetEmployeeForm();renderEmployeeSuggestions();$(
 
   function quickAddPayItem(){const employeeId=$('prQuickEmployee').value;if(!employeeId)return payrollError('Choose an employee.');if(!state.runCalc.length)calculateRun();const index=state.runCalc.findIndex(x=>x.employee.id===employeeId),x=state.runCalc[index],item=state.payItems.find(i=>i.id===$('prQuickItem').value),amount=num($('prQuickAmount').value);if(!x)return payrollError('This employee is not eligible for the selected pay frequency and period.');if(!item)return payrollError('Choose an allowance, reimbursement or other pay item.');if(amount<=0)return payrollError('Enter an amount greater than zero.');const line={pay_item_id:item.id,line_type:item.item_type,description:item.name,quantity:1,rate:amount,amount,taxable:item.taxable!==false,job_costing_id:$('prQuickJob').value||null};x.manualLines=[...(x.manualLines||[]),line];state.runCalc[index]=applyManual(x,currentRunDef());$('prQuickAmount').value='';renderRunCalc(state.runLocked);renderQuickPayItems();$('prQuickEmployee').value=employeeId;toast(item.name+' added to '+displayName(x.employee))}
 
+  function reminderPaydayOnOrAfter(anchor,frequency,on){
+    const start=new Date(anchor+'T12:00:00Z'),end=new Date(on+'T12:00:00Z');
+    if(!Number.isFinite(start.getTime())||!Number.isFinite(end.getTime()))return '';
+    if(anchor>=on)return anchor;
+    const step={weekly:7,fortnightly:14,'four-weekly':28}[frequency];
+    if(step){start.setUTCDate(start.getUTCDate()+Math.ceil((end-start)/86400000/step)*step);return start.toISOString().slice(0,10);}
+    if(frequency!=='monthly')return '';
+    let months=(end.getUTCFullYear()-start.getUTCFullYear())*12+end.getUTCMonth()-start.getUTCMonth();
+    const candidate=n=>{const first=new Date(Date.UTC(start.getUTCFullYear(),start.getUTCMonth()+n,1,12)),last=new Date(Date.UTC(first.getUTCFullYear(),first.getUTCMonth()+1,0,12));first.setUTCDate(Math.min(start.getUTCDate(),last.getUTCDate()));return first.toISOString().slice(0,10);};
+    const next=candidate(months);return next>=on?next:candidate(months+1);
+  }
+  function defaultPaydayReminderDate(frequency,weekday,anchor=null){
+    let on=today();
+    try{const parts=new Intl.DateTimeFormat('en-CA',{timeZone:$('payrollSettingReminderTimezone')?.value||state.settings?.payday_reminder_timezone||'Pacific/Auckland',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date()),part=type=>parts.find(p=>p.type===type)?.value;on=part('year')+'-'+part('month')+'-'+part('day');}catch{}
+    if(anchor)return reminderPaydayOnOrAfter(anchor,frequency,on);
+    const runs=state.runs.filter(r=>r.pay_frequency===frequency&&r.pay_date&&!['reversed','cancelled','voided'].includes(r.status));
+    const upcoming=runs.filter(r=>r.pay_date>=on).sort((a,b)=>a.pay_date.localeCompare(b.pay_date))[0];
+    if(upcoming)return upcoming.pay_date;
+    const prior=runs.filter(r=>r.pay_date<on).sort((a,b)=>b.pay_date.localeCompare(a.pay_date))[0];
+    if(prior){const base=frequency==='monthly'?prior.pay_date:nextPaydayOnOrAfter(prior.pay_date,Number(weekday));return reminderPaydayOnOrAfter(base,frequency,on);}
+    return nextPaydayOnOrAfter(on,Number(weekday));
+  }
+  function bindPaydayReminderDate(){
+    const input=$('payrollSettingReminderDate');if(!input||input.dataset.reminderBound)return;
+    input.dataset.reminderBound='true';
+    input.addEventListener('input',()=>{input.dataset.reminderManual=input.value?'true':'';input.dataset.reminderUseAnchor='';});
+    for(const id of ['payrollSettingFrequency','payrollSettingPayDay','payrollSettingReminderTimezone'])$(id)?.addEventListener('change',()=>{
+      if(input.dataset.reminderManual==='true')return;
+      input.dataset.reminderUseAnchor='';
+      input.value=defaultPaydayReminderDate($('payrollSettingFrequency').value,Number($('payrollSettingPayDay').value));
+    });
+  }
   function nextConfiguredPayDate(frequency=null){const f=frequency||$('prFrequency')?.value||state.settings?.default_pay_frequency||'fortnightly';if(!['weekly','fortnightly','four-weekly'].includes(f)){const prior=state.runs.filter(r=>r.pay_frequency===f).sort((a,b)=>String(b.pay_date).localeCompare(String(a.pay_date)))[0];if(prior?.pay_date){const d=new Date(prior.pay_date+'T12:00:00');d.setMonth(d.getMonth()+1);return dateOnly(d)}}return nextPaydayOnOrAfter(today(),num(state.settings?.default_pay_day??5))}
   function payDateWeekday(date){return new Date(date+'T12:00:00').getDay()}
   function nextPaydayOnOrAfter(date,day){const d=new Date(date+'T12:00:00');d.setDate(d.getDate()+(day-d.getDay()+7)%7);return dateOnly(d)}
@@ -1308,9 +1340,13 @@ function openEmployee(e=null){resetEmployeeForm();renderEmployeeSuggestions();$(
     $('payrollSettingCurrency').textContent=currency();$('payrollBusinessSummary').textContent=`${currentCountry} · ${currency()}`;
     if($('payrollSettingReminderEnabled')){
       $('payrollSettingReminderEnabled').checked=!!state.settings.payday_reminder_enabled;
-      $('payrollSettingReminderDate').value=state.settings.payday_reminder_next_date||'';
       $('payrollSettingReminderTimezone').value=state.settings.payday_reminder_timezone||'Pacific/Auckland';
-      $('payrollReminderDestination').textContent='Sent from 9 am the day before payday to '+(appSettings().email||'the business email address — add it in Business Setup')+'. Set the next payday once; reminders repeat at the selected pay frequency.';
+      $('payrollSettingReminderDate').value=defaultPaydayReminderDate(state.settings.default_pay_frequency||'fortnightly',Number(state.settings.default_pay_day??5),state.settings.payday_reminder_next_date);
+      $('payrollSettingReminderDate').dataset.reminderManual='';
+      $('payrollSettingReminderDate').dataset.reminderCalculated=$('payrollSettingReminderDate').value;
+      $('payrollSettingReminderDate').dataset.reminderUseAnchor=state.settings.payday_reminder_next_date?'true':'';
+      bindPaydayReminderDate();
+      $('payrollReminderDestination').textContent='Sent from 9 am the day before payday to '+(appSettings().email||'the business email address — add it in Business Setup')+'. Next payday is filled from your schedule and payroll history. You can change it before saving.';
     }
     $('payrollSettingFrequency').value=state.settings.default_pay_frequency||'fortnightly';$('payrollSettingPayDay').value=String(state.settings.default_pay_day??5);$('payrollSettingWeekStart').value=String(state.settings.week_start_day??1);$('payrollSettingHours').value=state.settings.default_weekly_hours??40;$('payrollSettingDays').value=state.settings.default_working_days??5;$('payrollSettingLabourClass').value=state.settings.default_labour_classification||'indirect';$('payrollSettingPrefix').value=state.settings.employee_prefix||'EMP';$('payrollSettingPayslipNote').value=state.settings.payslip_note||'';if($('payrollSettingEmployerIrd')){const gstFallback=appSettings().gstNumber||'';$('payrollSettingEmployerIrd').value=state.settings.employer_ird_number||gstFallback;$('payrollSettingEmployerIrdHint').textContent=state.settings.employer_ird_number?'Used for IRD payday filing.':'Using the GST number from Tax & GST settings. In NZ this is normally the same as the business IRD number.';$('payrollSettingIrdContactName').value=state.settings.payroll_contact_name||'';$('payrollSettingIrdContactPhone').value=state.settings.payroll_contact_phone||'';$('payrollSettingIrdContactEmail').value=state.settings.payroll_contact_email||'';$('payrollSettingPayeIntermediary').value=state.settings.paye_intermediary_ird_number||'';$('payrollSettingPayrollPackage').value=state.settings.payroll_package_identifier||'Frindly_v61'}
     const active=activeRuleSnapshot(today()),kiwiAcc=active.filter(r=>['kiwisaver','acc'].includes(String(r.type||'').toLowerCase())),taxRules=active.filter(r=>!['kiwisaver','acc'].includes(String(r.type||'').toLowerCase()));
@@ -1336,7 +1372,8 @@ function openEmployee(e=null){resetEmployeeForm();renderEmployeeSuggestions();$(
       const payload={business_id:state.businessId,country_code:$('payrollSettingCountry').value,currency:appSettings().currency||currency(),default_pay_frequency:$('payrollSettingFrequency').value,default_pay_day:num($('payrollSettingPayDay').value),week_start_day:num($('payrollSettingWeekStart').value),default_weekly_hours:num($('payrollSettingHours').value),default_working_days:num($('payrollSettingDays').value),default_labour_classification:$('payrollSettingLabourClass').value||'indirect',employee_prefix:$('payrollSettingPrefix').value.trim().toUpperCase()||'EMP',payslip_note:$('payrollSettingPayslipNote').value.trim()||null,employer_ird_number:$('payrollSettingEmployerIrd')?.value.trim()||null,payroll_contact_name:$('payrollSettingIrdContactName')?.value.trim()||null,payroll_contact_phone:$('payrollSettingIrdContactPhone')?.value.trim()||null,payroll_contact_email:$('payrollSettingIrdContactEmail')?.value.trim()||null,paye_intermediary_ird_number:$('payrollSettingPayeIntermediary')?.value.trim()||null,payroll_package_identifier:$('payrollSettingPayrollPackage')?.value.trim()||'Frindly_v61',updated_at:new Date().toISOString(),updated_by:window.SAAS.state.user.id};
       if($('payrollSettingReminderEnabled')){
         payload.payday_reminder_enabled=$('payrollSettingReminderEnabled').checked;
-        payload.payday_reminder_next_date=$('payrollSettingReminderDate').value||null;
+        const reminderDate=$('payrollSettingReminderDate');
+        payload.payday_reminder_next_date=(reminderDate.dataset.reminderUseAnchor==='true'&&reminderDate.value===reminderDate.dataset.reminderCalculated?state.settings.payday_reminder_next_date:reminderDate.value)||null;
         payload.payday_reminder_timezone=$('payrollSettingReminderTimezone').value||'Pacific/Auckland';
         if(payload.payday_reminder_enabled&&!payload.payday_reminder_next_date)throw new Error('Set the next payday before enabling reminders.');
         if(payload.payday_reminder_enabled&&!String(appSettings().email||'').trim())throw new Error('Add the business email address in Business Setup before enabling reminders.');
