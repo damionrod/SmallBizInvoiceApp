@@ -16,6 +16,7 @@ await db.exec(fs.readFileSync(path.join(dir,'../../supabase/migrations/202611040
 const checkDate=cashSql.indexOf('create function frindly_cash.check_date(');
 await db.exec(cashSql.slice(checkDate,cashSql.indexOf('end $$;',checkDate)+7));
 await db.exec(fs.readFileSync(path.join(dir,'../../supabase/migrations/20261104083000_gst_settlement_reversal.sql'),'utf8'));
+await db.exec(fs.readFileSync(path.join(dir,'../../supabase/migrations/20261207220605_payroll_employee_existing_payment_match.sql'),'utf8'));
 console.log('PASS migration compiles against current table columns and current auth/journal functions');
 await db.exec(`insert into auth.users values('00000000-0000-0000-0000-000000000001'),('00000000-0000-0000-0000-000000000002');
 insert into public.businesses(id,name) values('10000000-0000-0000-0000-000000000001','Isolated A'),('10000000-0000-0000-0000-000000000002','Isolated B');

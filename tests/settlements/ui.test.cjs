@@ -26,6 +26,11 @@ test('shared settlement dialog: banks, partial payments, allocation, history, re
   window.SAAS={state:{business:{id:'business-a',settings:{currency:'NZD'}}},client:()=>client};
  });
  await page.addScriptTag({path:path.join(__dirname,'../../public/liability-payments.js')});
+ await page.evaluate(()=>{fixture.payments=[{id:'combined',payment_date:'2026-11-26',amount:197.70,matched:true,reconciliation_status:'partial',matched_amount:84.17,unmatched_amount:113.53}];});
+ await page.evaluate(()=>LiabilityPayments.open('gst','gst-a'));
+ assert.match(await page.textContent('#lpContent'),/Partially reconciled/);assert.match(await page.textContent('#lpContent'),/84.17 matched/);assert.match(await page.textContent('#lpContent'),/113.53 remaining/);
+ await page.evaluate(()=>{fixture.payments=[];});
+
  const open=()=>page.evaluate(()=>window.LiabilityPayments.open('gst','gst-a'));
  await open();assert.equal(await page.inputValue('#lpBank'),'default');assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=390),true);
  assert.equal(await page.$eval('#lpBank option[value="unmapped"]',o=>o.disabled),true);
