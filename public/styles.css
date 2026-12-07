@@ -8429,3 +8429,6 @@ html body #view-stock-equipment .csv-download-action:focus-visible{
 .invoice-progress-summary>span,.invoice-progress-summary>small{grid-column:1/-1}
 .invoice-progress-summary b{text-align:right}
 @media(max-width:640px){.invoice-progress-summary span{flex-wrap:wrap}.invoice-progress-summary b{text-align:left}}
+
+/* Keep expense lifecycle controls hidden despite generic label/button display rules. */
+#expPaidFromLabel[hidden],#expPaidFromHelp[hidden],#expSaveDraft[hidden],#expRemove[hidden]{display:none!important}

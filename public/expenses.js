@@ -383,6 +383,8 @@
   }
 
   async function saveExpenseDraft(){
+    const existing=state.editingId?state.expenses.find(e=>e.id===state.editingId):null;
+    if(existing&&(isRecordedExpense(existing)||isVoidedExpense(existing)||(existing.expense_payments||[]).length))return toast('This expense has already been recorded. It cannot be saved as a draft.');
     const originalEditId=state.editingId&&!state.serverDraftId?state.editingId:null;
     const editor=state.pendingFiles,bid=business()?.id;
     await attachmentSave?.catch(()=>{});
