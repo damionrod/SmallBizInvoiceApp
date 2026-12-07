@@ -668,18 +668,23 @@
     if(business()?.id!==bid||$('paymentExpenseId').value!==id)return;
     if(error){bankField.replaceChildren(new Option('Unable to load bank accounts',''));toast(error.message);return}
     const banks=(data||[]).filter(b=>b.id&&b.name);
-    bankField.replaceChildren(new Option('Select a bank account',''));
+    const owners=eligibleExpenseFunders();
+    bankField.replaceChildren(new Option('Select who paid',''));
     for(const bank of banks){
       const label=bank.name+(bank.account_number?' · '+bank.account_number:'')+(!bank.accounting_account_id?' (ledger setup required)':'');
       const option=new Option(label,bank.id);
       option.disabled=!bank.accounting_account_id;
       bankField.add(option);
     }
+    for(const owner of owners){
+      bankField.add(new Option(owner.display_name+' — Repayable loan','owner-repayable:'+owner.id));
+      bankField.add(new Option(owner.display_name+' — Capital contribution','owner-capital:'+owner.id));
+    }
     const available=banks.filter(b=>b.accounting_account_id);
     const defaults=available.filter(b=>b.is_default);
     if(defaults.length===1)bankField.value=defaults[0].id;
-    bankField.disabled=available.length===0;
-    if(!available.length)toast('No bank accounts are linked to a ledger. Configure a bank account in Settings before recording payment.');
+    bankField.disabled=available.length===0&&owners.length===0;
+    if(!available.length&&!owners.length)toast('No bank accounts or active directors/shareholders are available for payment.');
   }
   async function savePayment(){
     const id=$('paymentExpenseId').value,e=state.expenses.find(x=>x.id===id),amount=num($('paymentAmount').value);
@@ -687,7 +692,17 @@
     if(!e||amount<=0)return toast('Enter a payment amount.');
     if(amount>supplierCreditAdjustedOutstanding(e)+0.005)return toast('Payment cannot exceed the supplier-credit-adjusted outstanding balance.');
     const bankField=$('paymentBank'),selected=bankField?.selectedOptions?.[0];
-    if(!bankField||bankField.tagName!=='SELECT'||!bankField.value||!selected||selected.disabled)return toast('Select a bank account linked to the accounting ledger.');
+    if(!bankField||bankField.tagName!=='SELECT'||!bankField.value||!selected||selected.disabled)return toast('Select the bank account or person who paid this expense.');
+    if(bankField.value.startsWith('owner-')){
+      if(recordedSupplierCreditTotal(e)>0.005)return toast('This bill has supplier credits. Review its funding before recording a director-funded payment.');
+      if(Math.abs(amount-supplierCreditAdjustedOutstanding(e))>0.005)return toast('Director-funded payments currently require the full remaining bill amount.');
+      const [kind,ownerId]=bankField.value.split(':');
+      if(!eligibleExpenseFunders().some(o=>o.id===ownerId))return toast('Select an active director or shareholder.');
+      const {error}=await client().rpc('frindly_record_expense_selected_funding_v1',{p_expense_id:id,p_funding:kind==='owner-capital'?'owner_capital':'owner_repayable',p_owner_id:ownerId,p_bank_id:null,p_payment_date:$('paymentDate').value||today()});
+      if(error)return toast(error.message);
+      $('expensePaymentModal').classList.remove('open');
+      await loadExpenses();renderBills();renderPayments();renderDashboard();toast('Payment recorded');return;
+    }
     const {error}=await client().from('expense_payments').insert({
       expense_id:id,payment_date:$('paymentDate').value||today(),amount,
       payment_method:$('paymentMethod').value.trim()||null,
@@ -762,7 +777,7 @@
 
   function injectModals(){if($('expenseSupplierModal'))return;document.body.insertAdjacentHTML('beforeend',`
 <div class="modal" id="expenseSupplierModal"><div class="modal-box expense-modal-box"><button class="close" data-close-exp-modal="expenseSupplierModal">×</button><h2 id="supplierModalTitle">Add Supplier</h2><input type="hidden" id="supplierModalId"><input type="hidden" id="supplierModalFromExpense"><div class="form-grid compact"><label>Supplier name<input id="supplierName"></label><label>Trading name<input id="supplierTrading"></label><label>Contact person<input id="supplierContact"></label><label>Email<input id="supplierEmail" type="email"></label><label>Phone<input id="supplierPhone" type="tel"></label><label>Mobile<input id="supplierMobile" type="tel"></label><label class="wide">Address<input id="supplierAddress"></label><label>Website<input id="supplierWebsite"></label><label>Business / registration #<input id="supplierRegistration"></label><label>GST / tax number<input id="supplierTax"></label><label>Default expense category<select id="supplierDefaultCategory"></select></label><label>Default GST treatment<select id="supplierDefaultGst"><option value="gst">GST</option><option value="no_gst">No GST</option><option value="zero_rated">Zero Rated</option></select></label><label>Payment terms (days)<input id="supplierTerms" type="number" min="0" step="1"></label><label>Bank account<input id="supplierBank"></label><label>Payment reference<input id="supplierPayRef"></label><label class="wide">Notes<textarea id="supplierNotes" rows="3"></textarea></label></div><div class="actions"><button class="secondary" data-close-exp-modal="expenseSupplierModal">Cancel</button><button class="primary" id="saveExpenseSupplier">Save Supplier</button></div></div></div>
-<div class="modal" id="expensePaymentModal"><div class="modal-box small-modal"><button class="close" data-close-exp-modal="expensePaymentModal">×</button><h2>Record Payment</h2><p class="hint" id="paymentBillLabel"></p><input type="hidden" id="paymentExpenseId"><div class="form-grid compact"><label>Payment date<input id="paymentDate" type="date"></label><label>Amount<input id="paymentAmount" type="number" min="0.01" step="0.01" inputmode="decimal"></label><label>Payment method<input id="paymentMethod" placeholder="Bank transfer"></label><label>Bank account<input id="paymentBank"></label><label>Reference<input id="paymentReference"></label><label class="wide">Notes<textarea id="paymentNotes" rows="3"></textarea></label></div><div class="actions"><button class="secondary" data-close-exp-modal="expensePaymentModal">Cancel</button><button class="primary" id="saveExpensePayment">Record Payment</button></div></div></div>
+<div class="modal" id="expensePaymentModal"><div class="modal-box small-modal"><button class="close" data-close-exp-modal="expensePaymentModal">×</button><h2>Record Payment</h2><p class="hint" id="paymentBillLabel"></p><input type="hidden" id="paymentExpenseId"><div class="form-grid compact"><label>Payment date<input id="paymentDate" type="date"></label><label>Amount<input id="paymentAmount" type="number" min="0.01" step="0.01" inputmode="decimal"></label><label>Payment method<input id="paymentMethod" placeholder="Bank transfer"></label><label>Paid from<input id="paymentBank"></label><label>Reference<input id="paymentReference"></label><label class="wide">Notes<textarea id="paymentNotes" rows="3"></textarea></label></div><div class="actions"><button class="secondary" data-close-exp-modal="expensePaymentModal">Cancel</button><button class="primary" id="saveExpensePayment">Record Payment</button></div></div></div>
 <div class="modal" id="expenseBatchModal"><div class="modal-box small-modal"><button class="close" data-close-exp-modal="expenseBatchModal">×</button><h2>Create Batch Payment</h2><p class="hint" id="batchTotalLabel"></p><input type="hidden" id="batchExpenseIds"><div class="form-grid compact"><label>Payment date<input id="batchDate" type="date"></label><label>Bank account<input id="batchBank"></label><label>Payment reference<input id="batchReference"></label><label class="wide">Notes<textarea id="batchNotes" rows="3"></textarea></label></div><div class="actions"><button class="secondary" data-close-exp-modal="expenseBatchModal">Cancel</button><button class="primary" id="saveExpenseBatch">Create Batch Payment</button></div></div></div>
 <div class="modal" id="supplierCreditModal"><div class="modal-box small-modal"><button class="close" data-close-exp-modal="supplierCreditModal">×</button><h2 id="supplierCreditTitle">Add Supplier Credit</h2><p class="hint" id="supplierCreditExpense"></p><input type="hidden" id="supplierCreditExpenseId"><input type="hidden" id="supplierCreditEditId"><div class="financial-review-strip"><span>Available amount</span><strong id="supplierCreditAvailable">—</strong></div><div class="form-grid compact"><label>Full / Partial<select id="supplierCreditType"><option value="partial">Partial</option><option value="full">Full</option></select></label><label>Credit amount<input id="supplierCreditAmount" type="number" min="0.01" step="0.01" inputmode="decimal"></label><label>Date<input id="supplierCreditDate" type="date"></label><label>Supplier reference / document #<input id="supplierCreditReference"></label><label class="wide">Reason<textarea id="supplierCreditReason" rows="3"></textarea></label></div><div class="actions"><button class="secondary" data-close-exp-modal="supplierCreditModal">Cancel</button><button class="secondary" id="saveSupplierCreditDraft">Save Draft</button><button class="primary" id="recordSupplierCredit">Record Credit</button></div></div></div>
 <div class="modal" id="expenseDetailModal"><div class="modal-box expense-modal-box"><button class="close" data-close-exp-modal="expenseDetailModal">×</button><div id="expenseDetailContent"></div></div></div>
