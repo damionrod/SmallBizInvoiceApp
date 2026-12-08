@@ -8432,3 +8432,13 @@ html body #view-stock-equipment .csv-download-action:focus-visible{
 
 /* Keep expense lifecycle controls hidden despite generic label/button display rules. */
 #expPaidFromLabel[hidden],#expPaidFromHelp[hidden],#expSaveDraft[hidden],#expRemove[hidden]{display:none!important}
+
+/* Reconciled history: the selection label precedes the transaction details. */
+#brReconciledList .bank-tx-main{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:start;gap:14px}
+#brReconciledList .bank-tx-main>.bank-history-select{margin:0;padding:4px 0}
+#brReconciledList .bank-history-select+div{display:grid;min-width:0;gap:4px;text-align:left;line-height:1.45}
+#brReconciledList .bank-amount{text-align:right}
+@media(max-width:430px){
+  #brReconciledList .bank-tx-main{grid-template-columns:auto minmax(0,1fr);gap:8px 12px}
+  #brReconciledList .bank-amount{grid-column:2;text-align:left}
+}
