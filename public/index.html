@@ -187,7 +187,7 @@ document.addEventListener('DOMContentLoaded',()=>{
     </div>
   </section>
   <main>
-    <div class="module-tabs invoice-module-tabs" id="invoiceModuleNav" hidden><button class="module-tab active" data-invoice-view="create">Create Invoice</button><button class="module-tab" data-invoice-view="invoices">Invoices</button><button class="module-tab" data-invoice-view="customers">Customers</button><button class="module-tab" data-invoice-section="credits">Credit Notes</button><button class="module-tab" data-invoice-section="refunds">Refunds</button><button class="module-tab" data-invoice-view="settings">Settings</button></div>
+    <div class="module-tabs invoice-module-tabs" id="invoiceModuleNav" hidden><button class="module-tab active" data-invoice-view="create">Create Invoice</button><button class="module-tab" data-invoice-view="invoices">Invoices</button><button class="module-tab" data-invoice-view="recurringinvoices">Recurring</button><button class="module-tab" data-invoice-view="customers">Customers</button><button class="module-tab" data-invoice-section="credits">Credit Notes</button><button class="module-tab" data-invoice-section="refunds">Refunds</button><button class="module-tab" data-invoice-view="settings">Settings</button></div>
     <div class="card getting-started-card" id="gettingStartedCard" hidden><div class="card-title"><div><h2>Getting started</h2><p class="hint">A few useful first steps.</p></div><button class="secondary compact-btn" id="dismissGettingStarted" type="button">Dismiss</button></div><div id="gettingStartedItems" class="getting-started-items"></div></div>
 
     <section id="view-dashboard" class="view">
@@ -200,7 +200,8 @@ document.addEventListener('DOMContentLoaded',()=>{
       <div id="communityRoot" class="community-shell" aria-live="polite"></div>
     </section>
 
-    <section id="view-create" class="view">
+    <section class="view" id="view-recurringinvoices"><div class="page-head"><div><h1>Recurring invoices</h1><p>Manage future drafts and automatic sending.</p></div><button type="button" class="primary" data-rec-create="invoice">Create recurring invoice</button></div><div id="recurringInvoiceList"></div></section>
+  <section id="view-create" class="view">
       <div class="page-head"><div><h1>Create Invoice</h1><p>Taxes and optional service fees are calculated automatically from Settings.</p></div><button class="secondary" id="clearInvoice">Clear</button></div>
       <div class="notice" id="configNotice">Add your GST number in Settings before sending invoices.</div>
       <div class="card invoice-details-card invoice-details-compact">
@@ -329,7 +330,7 @@ document.addEventListener('DOMContentLoaded',()=>{
 
     <section id="view-expenses" class="view">
       <div class="page-head"><div><h1>Expenses</h1><p>Capture bills and receipts, manage suppliers, payments, GST and business spending.</p></div><button class="primary" data-exp-add>+ Add Expense</button></div>
-      <div class="module-tabs expense-module-tabs" id="expenseTabs"><button class="module-tab active" data-exp-tab="bills">Bills & Expenses</button><button class="module-tab" data-exp-tab="add">Add Expense</button><button class="module-tab" data-exp-tab="review">Review Items</button><button class="module-tab" data-exp-tab="suppliers">Suppliers</button><button class="module-tab" data-exp-tab="payments">Payments</button><button class="module-tab" data-exp-tab="credits">Supplier Credits</button></div>
+      <div class="module-tabs expense-module-tabs" id="expenseTabs"><button class="module-tab active" data-exp-tab="bills">Bills & Expenses</button><button class="module-tab" data-exp-tab="recurring">Recurring</button><button class="module-tab" data-exp-tab="add">Add Expense</button><button class="module-tab" data-exp-tab="review">Review Items</button><button class="module-tab" data-exp-tab="suppliers">Suppliers</button><button class="module-tab" data-exp-tab="payments">Payments</button><button class="module-tab" data-exp-tab="credits">Supplier Credits</button></div>
 
       <div class="expense-panel active" id="expense-panel-bills">
         <div class="summary-grid expense-bills-summary">
@@ -349,6 +350,7 @@ document.addEventListener('DOMContentLoaded',()=>{
         <div class="card table-card expense-list-card"><div class="card-title"><h2>Bills & Expenses</h2><div class="head-actions"><button class="primary" data-exp-add>+ Add Expense</button></div></div><div class="table-scroll"><table><colgroup class="financial-list-columns"><col class="fl-ref"><col class="fl-status"><col class="fl-party"><col class="fl-date"><col class="fl-due"><col class="fl-excl"><col class="fl-total"><col class="fl-paid"><col class="fl-balance"><col class="fl-payment-date"><col class="fl-actions"></colgroup><thead><tr><th scope="col">Expense / Ref</th><th scope="col">Status</th><th scope="col">Supplier</th><th scope="col">Date</th><th scope="col">Due Date</th><th scope="col" class="financial-list-money-head">Excl. GST<small class="financial-list-currency" data-financial-list-currency>NZD</small></th><th scope="col" class="financial-list-money-head">Total<small class="financial-list-currency" data-financial-list-currency>NZD</small></th><th scope="col" class="financial-list-money-head">Paid<small class="financial-list-currency" data-financial-list-currency>NZD</small></th><th scope="col" class="financial-list-money-head">Balance Due<small class="financial-list-currency" data-financial-list-currency>NZD</small></th><th scope="col">Payment Date</th><th scope="col">Actions</th></tr></thead><tbody id="expenseRows"></tbody></table></div></div>
       </div>
 
+      <div class="expense-panel" id="expense-panel-recurring"><div class="page-head"><div><h2>Recurring expenses</h2><p>Manage future drafts and automatic postings.</p></div><button type="button" class="primary" data-rec-create="expense">Create recurring expense</button></div><div id="recurringExpenseList"></div></div>
       <div class="expense-panel" id="expense-panel-review"><div class="card" id="purchaseReviewList"><div class="card-title"><div><h2>Review Items</h2><p class="hint">Optional. Scanned items appear under each bill, ready to check and save together. Correct a category or Use only when needed; bills with a correct single category can be left alone.</p></div></div><label class="pr-search">Find a bill<input type="search" id="purchaseReviewSearch" placeholder="Bill number or supplier" autocomplete="off"></label><div id="purchaseReviewBills" class="pr-bill-list" aria-live="polite"></div><div class="pr-list-nav"><span id="purchaseReviewCount"></span><button type="button" class="secondary" id="purchaseReviewPrevious">Previous</button><button type="button" class="secondary" id="purchaseReviewNext">Next</button></div><p id="purchaseReviewListError" class="notice" role="alert" hidden></p></div></div>
       <div class="expense-panel" id="expense-panel-credits"><div class="page-head compact-head"><div><h2>Supplier Credits & Refunds</h2><p>Track supplier corrections separately from money returned.</p></div></div><div class="card table-card"><div class="card-title"><div><h3>Supplier Credits</h3><p class="hint">Draft and Recorded supplier credits.</p></div></div><div class="table-scroll"><table><thead><tr><th>Credit</th><th>Supplier</th><th>Date</th><th>Original expense</th><th>Amount</th><th>Status</th><th>Settlement</th><th>Actions</th></tr></thead><tbody id="supplierCreditRows"></tbody></table></div></div><div class="card table-card"><div class="card-title"><div><h3>Supplier Refunds</h3><p class="hint">Money returned by suppliers. Bank match is tracked separately.</p></div></div><div class="table-scroll"><table><thead><tr><th>Refund</th><th>Supplier</th><th>Date</th><th>Amount</th><th>Status</th><th>Bank match</th><th>Actions</th></tr></thead><tbody id="supplierRefundRows"></tbody></table></div></div></div>
 <div class="expense-panel" id="expense-panel-add">
@@ -1331,6 +1333,7 @@ Please find attached quote {quoteNumber}."></textarea></label>
   <div id="toast" role="status" aria-live="polite" aria-atomic="true"></div>
   <script src="share-transactions.js?v=20261113-direct-capital-share-issue"></script>
   <script src="referrals.js?v=61.102L-login-reliability"></script>
+  <script src="recurring-documents.js?v=20261209-recurring"></script>
   <script src="saas.js?v=20261118-quote-inline"></script>
   <script src="stock-equipment.js?v=20261117-stock-csv"></script>
   <script src="onboarding.js?v=61.115-onboarding-simplified"></script>
