@@ -8451,3 +8451,10 @@ html body #view-stock-equipment .csv-download-action:focus-visible{
 
 /* Invoice advance request uses the existing quote checkbox and amount styling. */
 .invoice-advance-controls{margin-top:12px;display:grid;gap:8px}.invoice-advance-controls .tick-option{display:flex;align-items:center;gap:8px}.invoice-advance-controls input[type=checkbox]{width:18px;height:18px;flex:none}.invoice-advance-controls input[type=number]{width:100%;min-height:44px}.preview-totals .preview-advance{background:#f0f6fc;border-radius:4px;padding:9px 10px;margin-top:8px}.invoice-progress-summary span{align-items:flex-start;gap:12px}.invoice-progress-summary b{white-space:nowrap}#invoiceAdvanceControls[hidden]{display:none!important}
+
+/* Same-line invoice type indicators; no additional table columns or detail rows. */
+html body #view-invoices #invoiceRows .invoice-number-link:has(.invoice-kind-badge){display:inline-flex!important;align-items:center;gap:4px;max-width:100%;vertical-align:middle;white-space:nowrap}
+#view-invoices .invoice-number-link:has(.invoice-kind-badge) strong{min-width:0;overflow:hidden;text-overflow:ellipsis}
+#view-invoices .invoice-kind-badge{display:inline-block;flex:none;font-size:8px;font-weight:800;line-height:1.2;padding:2px 3px;border-radius:3px;text-decoration:none;vertical-align:middle}
+#view-invoices .invoice-kind-advance{background:#eee7fc;color:#633aa2}#view-invoices .invoice-kind-progress{background:#e7f1fd;color:#245c97}#view-invoices .invoice-kind-final{background:#e7f5eb;color:#256b3c}
+.invoice-menu-remaining{display:grid;gap:4px;padding:10px 12px;border-bottom:1px solid #e3e8ef;font-size:12px}.invoice-menu-remaining small{font-size:10px;color:#65758a}
