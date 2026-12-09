@@ -6,7 +6,7 @@ const source=fs.readFileSync(require('node:path').join(__dirname,'../public/app.
 const body=(start,end)=>source.slice(source.indexOf(start),source.indexOf(end,source.indexOf(start)));
 function context(){
  const nodes={};const $=id=>nodes[id]??=( {value:'',checked:false,open:true,style:{},textContent:''} );
- const c={$,currentId:null,selectedCustomerId:null,sourceQuoteId:null,sourceJobCostingId:null,settings:{dueDays:3,trading:'Example',invoiceText:{defaultNote:'Thank you'}},
+ const c={window:{RecurringDocuments:{reset:()=>{},hydrate:()=>{}}},invoicePresentation:async x=>x,invoiceAdvance:x=>({enabled:x.company_snapshot?.invoiceAdvance?.enabled===true,percent:x.company_snapshot?.invoiceAdvance?.percent||50}),$,currentId:null,selectedCustomerId:null,sourceQuoteId:null,sourceJobCostingId:null,settings:{dueDays:3,trading:'Example',invoiceText:{defaultNote:'Thank you'}},
   nextInvoiceNo:async()=> 'INV-0001',isoDate:()=> '2026-09-25',addDays:()=> '2026-09-28',refreshInvoiceTaxRuntime:async()=>{},
   addItem:()=>{},updateTaxLabels:()=>{},recalc:()=>{},refreshCustomerPickers:()=>{},renderItems:()=>{},switchView:()=>{},toast:()=>{},
   num:Number,isIssuedInvoice:()=>false};
@@ -40,3 +40,4 @@ test('draft without optional amounts keeps options closed while retaining messag
  assert.equal($('invoiceMoreOptions').open,false);
  assert.equal($('customerNote').value,'Visible in message field');
 });
+test('draft advance request is restored and opens the existing optional panel',async()=>{const {c,$}=context();await c.loadForEdit({id:'draft',invoice_number:'INV-1',invoice_date:'2026-12-09',due_date:'2026-12-12',customer_name:'Test',items:[],company_snapshot:{invoiceAdvance:{enabled:true,percent:50}}});assert.equal($('invoiceAdvanceEnabled').checked,true);assert.equal(Number($('invoiceAdvancePercent').value),50);assert.equal($('invoiceMoreOptions').open,true)});

@@ -256,6 +256,7 @@ document.addEventListener('DOMContentLoaded',()=>{
         <div>
           <div class="invoice-heading-with-help"><h2>Payment</h2><span class="invoice-info" tabindex="0" role="button" aria-label="Payment help">i<span class="invoice-tooltip" role="tooltip">Enter any amount already paid. The remaining balance due is calculated automatically.</span></span></div>
           <label>Amount paid (optional)<input id="amountPaid" type="number" min="0" step="0.01" placeholder="0.00"></label>
+          <div id="invoiceAdvanceControls" class="invoice-advance-controls"><label class="tick-option"><input id="invoiceAdvanceEnabled" type="checkbox"><span>Require advance payment</span></label><label>Advance %<input id="invoiceAdvancePercent" type="number" min="0.01" max="100" step="0.01" value="50"></label><p class="hint">Shows the requested advance on a full invoice. This does not record a payment.</p></div>
         </div>
         <div>
           <div class="invoice-heading-with-help"><h2>Recurring invoice</h2><span class="invoice-info" tabindex="0" role="button" aria-label="Recurring invoice help">i<span class="invoice-tooltip" role="tooltip">Recurring invoices are generated when the app is opened and a scheduled invoice is due.</span></span></div>

@@ -1,38 +1,10 @@
-const {test}=require('node:test');
-const assert=require('node:assert/strict');
-const fs=require('node:fs');
-const vm=require('node:vm');
+const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
 const source=fs.readFileSync('public/app.js','utf8');
-function render(inv,rate=15){
- const context={num:v=>Number(v)||0,esc:String,money:v=>Number(v).toFixed(2)};
- vm.runInNewContext(source.slice(source.indexOf('function invoiceProgressSummaryHtml('),source.indexOf('function previewHtml('))+';globalThis.render=invoiceProgressSummaryHtml;',context);
- return context.render({source_quote_id:'q',quote_original_ex_gst:200,quote_remaining_ex_gst:100,...inv},{},{gstRate:rate,total:115,gst:15});
-}
-test('advance invoice shows original 230, invoiced 115 and remaining 115 with GST components',()=>{
- const html=render({_billing_history:[{invoice_number:'INV-0054',stage:'Advance',current:true,amount:100,gst:15,total:115}]});
- assert.match(html,/Original quote[^<]*<b>230.00 \(ex GST 200.00 \+ GST 30.00\)/);
- assert.match(html,/INV-0054 · Advance · This invoice <b>115.00/);
- assert.match(html,/Total invoiced[^<]*<b>115.00/);
- assert.match(html,/Remaining to invoice[^<]*<b>115.00 \(ex GST 100.00 \+ GST 15.00\)/);
-});
-test('history uses saved totals for mixed tax rates, discounts and fees',()=>{
- const html=render({_billing_history:[{invoice_number:'A',gst:9,total:99},{invoice_number:'B',gst:15.75,total:120.75}]});
- assert.match(html,/Total invoiced[^<]*<b>219.75 \(ex GST 195.00 \+ GST 24.75\)/);
-});
-test('zero GST and fully billed balances stay zero',()=>{
- const html=render({quote_remaining_ex_gst:0,_billing_history:[{invoice_number:'A',gst:0,total:200}]},0);
- assert.match(html,/Original quote[^<]*<b>200.00/);
- assert.match(html,/Remaining to invoice[^<]*<b>0.00/);
-});
-test('unsaved preview includes actual current invoice and estimated previous GST',()=>{
- const html=render({quote_previously_invoiced_ex_gst:0});
- assert.match(html,/This invoice[^<]*<b>115.00/);
- assert.match(html,/Remaining to invoice[^<]*<b>115.00/);
-});
-test('history excludes voided and future invoices and retains actual tax',async()=>{
- const rows=[{id:'1',source_quote_id:'q',invoice_number:'1',created_at:'1',subtotal:100,gst:15,total:115},{id:'2',source_quote_id:'q',created_at:'2',gst:15,total:115},{id:'3',source_quote_id:'q',created_at:'0',lifecycle_state:'voided',gst:15,total:115}];
- const context={allInvoices:async()=>rows,num:v=>Number(v)||0,invoiceStageName:()=> 'Advance'};
- vm.runInNewContext(source.slice(source.indexOf('async function invoiceBillingHistory('),source.indexOf('async function interactiveInvoicePreview('))+';globalThis.run=invoiceBillingHistory;',context);
- const history=await context.run(rows[0]);
- assert.equal(history.length,1);assert.equal(history[0].total,115);assert.equal(history[0].gst,15);
-});
+function context(extra={}){const ctx={num:v=>Number(v)||0,esc:String,money:v=>Number(v).toFixed(2),...extra};vm.createContext(ctx);vm.runInContext(source.slice(source.indexOf('function isProgressInvoice('),source.indexOf('function previewHtml(')),ctx);return ctx}
+test('full quote-linked invoices have no progress summary and show an informational advance',()=>{const c=context(),inv={source_quote_id:'q',quote_billing_type:'full',quote_original_ex_gst:149,company_snapshot:{invoiceAdvance:{enabled:true,percent:50}}};assert.equal(c.invoiceProgressSummaryHtml(inv,{},{}),'');assert.match(c.invoiceAdvanceHtml(inv,{}, {total:171.35}),/Advance required \(50%\).*85.68/);assert.equal(c.isProgressInvoice({...inv,quote_billing_type:null}),false)});
+test('genuine progress invoices show only inclusive overall total, actual receipts and remainder',()=>{const c=context(),inv={source_quote_id:'q',quote_billing_type:'advance',quote_original_ex_gst:149,_agreed_total:171.35,_progress_paid:85.68};const html=c.invoiceProgressSummaryHtml(inv,{}, {gstRate:15});assert.match(html,/Original quoted total <b>171.35/);assert.match(html,/Payments received <b>85.68/);assert.match(html,/Remaining overall <b>85.67/);assert.doesNotMatch(html,/ex GST|GST 22|Total invoiced|Invoice history/);assert.equal(c.invoiceAdvanceHtml({...inv,company_snapshot:{invoiceAdvance:{enabled:true,percent:50}}},{},{total:85.68}),'')});
+test('progress never treats issued amounts as payments; failed payment reads stay visibly unavailable',()=>{const c=context(),inv={billing_series_id:'s',quote_original_ex_gst:100,_progress_paid:0,_billing_history:[{total:115}]};assert.match(c.invoiceProgressSummaryHtml(inv,{}, {gstRate:15}),/Payments received <b>0.00/);assert.match(c.invoiceProgressSummaryHtml({...inv,_progress_paid:undefined},{},{gstRate:15}),/Payments received <b>—/);assert.match(c.invoiceProgressSummaryHtml({...inv,_progress_paid:20,_progress_credits:15},{},{gstRate:15}),/Remaining overall <b>80.00/)});
+test('saved invoice preference overrides later quote settings; zero-GST and disabled cases stay correct',()=>{const c=context(),base={_quote_advance:{enabled:true,percent:50}};assert.match(c.invoiceAdvanceHtml(base,{}, {total:100}),/50.00/);assert.equal(c.invoiceAdvanceHtml({...base,company_snapshot:{invoiceAdvance:{enabled:false,percent:50}}},{},{total:100}),'');assert.equal(c.invoiceAdvanceHtml({}, {},{total:100}),'')});
+test('presentation loads tenant-scoped quote terms and recorded payments without changing the invoice',async()=>{const inv={id:'i',source_quote_id:'q',quote_billing_type:'advance'},rows=[{id:'i',source_quote_id:'q',lifecycle_state:'issued',amount_paid:999},{id:'void',source_quote_id:'q',lifecycle_state:'voided'}],scopes=[];const sb={from:table=>{const q={select:()=>q,eq:(k,v)=>{scopes.push([table,k,v]);return q},in:(k,ids)=>{assert.deepEqual(Array.from(ids),['i']);return q},maybeSingle:async()=>({data:{advance_enabled:true,advance_percent:50,total_incl_gst:171.35}}),then:resolve=>Promise.resolve({data:table==='customer_payments'?[{amount:85.68}]:[]}).then(resolve)};return q}};const c=context({sb,window:{SAAS:{state:{business:{id:'b'}}}},allInvoices:async()=>rows});const before=JSON.stringify(inv),v=await c.invoicePresentation(inv);assert.equal(v._progress_paid,85.68);assert.equal(v._agreed_total,171.35);assert.equal(JSON.stringify(inv),before);assert.equal(scopes.filter(x=>x[1]==='business_id'&&x[2]==='b').length,3)});
+test('existing billing history still excludes voided and later invoices',async()=>{const rows=[{id:'1',source_quote_id:'q',created_at:'1',gst:15,total:115},{id:'2',source_quote_id:'q',created_at:'2',gst:15,total:115},{id:'3',source_quote_id:'q',created_at:'0',lifecycle_state:'voided',gst:15,total:115}],c={allInvoices:async()=>rows,num:v=>Number(v)||0,invoiceStageName:()=> 'Advance'};vm.createContext(c);vm.runInContext(source.slice(source.indexOf('async function invoiceBillingHistory('),source.indexOf('async function interactiveInvoicePreview(')),c);const history=await c.invoiceBillingHistory(rows[0]);assert.equal(history.length,1);assert.equal(history[0].total,115)});
+test('direct invoice saving persists the advance preference without changing totals or payment amounts',()=>{const values={invoiceAdvanceEnabled:{checked:true},invoiceAdvancePercent:{value:'50'}},c={num:v=>Number(v)||0,$:id=>values[id]||{value:'',checked:false},calcTotals:()=>({subtotal:149,gst:22.35,total:171.35,amountPaid:0,balanceDue:171.35}),settings:{company:'Test'},isAuInvoiceBusiness:()=>false,invoiceTaxRuntime:{gstRegistered:true,gstRate:15,ready:true},taxConfig:()=>({gstRate:15}),window:{},currentId:null,sourceQuoteId:null,sourceJobCostingId:null,quoteBillingType:null,quoteStageLabel:'',quoteOriginalExGst:null,quotePreviouslyInvoicedExGst:0,billingSeriesId:null,selectedCustomerId:null,items:[]};vm.createContext(c);vm.runInContext(source.split('\n').find(x=>x.startsWith('function payload(')),c);const result=c.payload();assert.equal(result.company_snapshot.invoiceAdvance.enabled,true);assert.equal(result.company_snapshot.invoiceAdvance.percent,50);assert.equal(result.total,171.35);assert.equal(result.amount_paid,0);assert.equal(result.balance_due,171.35);assert.equal(c.settings.invoiceAdvance,undefined)});
